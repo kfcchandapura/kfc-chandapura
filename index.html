@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KFC Survey Link Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f3f6;margin:0;padding:20px}
+h1{text-align:center;color:#d62300;margin:5px 0;font-size:28px}
+p.sub{text-align:center;color:#555;margin:0 0 20px}
+.card{background:#fff;max-width:1100px;margin:0 auto 20px;padding:20px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08);border-top:4px solid #d62300}
+label{font-weight:bold;font-size:13px;display:block;margin-bottom:6px}
+select,input{width:100%;padding:11px;border:1px solid #ccc;border-radius:6px;font-size:14px;background:#f9f9f9}
+.row{display:flex;gap:15px;margin-top:15px}
+.row>div{flex:1}
+.upload{border:2px dashed #ddd;border-radius:10px;text-align:center;padding:35px 10px}
+.btn-red{background:#d62300;color:#fff;border:0;padding:11px 22px;border-radius:6px;font-weight:bold;cursor:pointer}
+.btn-dark{background:#2c3e50;color:#fff;border:0;padding:9px 14px;border-radius:6px;cursor:pointer}
+.btn-green{background:#1a9a4a;color:#fff;border:0;padding:9px 14px;border-radius:6px;cursor:pointer;margin-left:8px}
+.toolbar{display:flex;justify-content:space-between;align-items:center;max-width:1100px;margin:0 auto 10px;gap:10px;flex-wrap:wrap}
+.toolbar input{width:280px;background:#fff}
+table{width:100%;border-collapse:collapse;background:#fff;max-width:1100px;margin:0 auto;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+th{background:#f8f8f8;text-align:left;padding:12px;font-size:13px}
+td{padding:11px;border-top:1px solid #eee;font-size:13px;word-break:break-all}
+.copy{color:#d62300;font-weight:bold;cursor:pointer;border:0;background:none}
+.empty{text-align:center;padding:25px;color:#999}
+#debugBox{background:#fffbe6;border:1px solid #f0c040;padding:12px;border-radius:8px;max-width:1100px;margin:0 auto 15px;font-size:12px;white-space:pre-wrap;word-break:break-all}
+@media(max-width:700px){.row{flex-direction:column}}
+</style>
+</head>
+<body>
+<h1>KFC SURVEY LINK GENERATOR</h1>
+<p class="sub">Select store location & upload your Transaction Register file</p>
+<div class="card">
+<label>Select KFC Store:</label>
+<select id="store" onchange="changeStore()">
+<option value="K877|91KDIPL1080-01|Manjunath, K877">KFC - Chandapura (K877)</option>
+<option value="K243|91KDIPL551-01|Ain Uddin T">KFC - Bannerghatta (K243)</option>
+</select>
+<div class="row">
+<div><label>Champ ID:</label><input id="champ" value="91KDIPL1080-01"></div>
+<div><label>Store SAP Code:</label><input id="sap" value="K877"></div>
+<div><label>RGM Name:</label><input id="rgm" value="Manjunath, K877"></div>
+</div>
+</div>
+<div class="card">
+<div class="upload">
+<h3>Upload Transaction Register Excel File</h3>
+<p>Receipt No. = Order ID, Sell-to Contact = Phone auto-detect</p><br>
+<input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden onchange="handleFile(event)">
+<button class="btn-red" onclick="document.getElementById('fileInput').click()">Choose Excel File</button>
+<p id="fileName" style="color:#1a9a4a;font-weight:bold;margin-top:10px"></p>
+</div>
+</div>
+<div id="debugBox">Debug: File upload madidmele illi headers kanutte...</div>
+<div class="toolbar">
+<input id="search" placeholder="Search orders, phone numbers..." onkeyup="render()">
+<div><button class="btn-dark" onclick="copyAll()">Copy All Links</button><button class="btn-green" onclick="exportExcel()">Export Excel Result</button></div>
+</div>
+<table>
+<thead><tr><th>Customer No.</th><th>Order ID (Receipt No.)</th><th>Sales Type</th><th>Date</th><th>Time</th><th>Phone</th><th>Generated Survey Link</th><th>Action</th></tr></thead>
+<tbody id="tbody"><tr><td colspan="8" class="empty">No sales data loaded yet. Upload an Excel file above to generate links.</td></tr></tbody>
+</table>
+<script>
+let data=[];
+function changeStore(){
+let v=document.getElementById('store').value.split('|');
+document.getElementById('sap').value=v[0];
+document.getElementById('champ').value=v[1];
+document.getElementById('rgm').value=v[2];
+render();
+}
+function fmtDate(v){
+if(!v) return '';
+if(typeof v==='number'){let d=new Date(Math.round((v-25569)*86400*1000)); return d.toISOString().slice(0,10);}
+if(v instanceof Date) return v.toISOString().slice(0,10);
+return String(v);
+}
+function fmtTime(v){
+if(v==null||v==='') return '';
+if(typeof v==='number'){let total=Math.round(v*24*60); let h=Math.floor(total/60), m=total%60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+if(v instanceof Date) return String(v.getHours()).padStart(2,'0')+':'+String(v.getMinutes()).padStart(2,'0');
+return String(v);
+}
+function makeLink(r){
+let champ=document.getElementById('champ').value;
+let sap=document.getElementById('sap').value;
+let p=new URLSearchParams({champ:champ,store:sap,order:r.order||'',date:r.date||'',time:r.time||'',phone:r.phone||'',type:r.type||''});
+return "https://www.kfc-listens.com/?"+p.toString();
+}
+function handleFile(e){
+let f=e.target.files[0]; if(!f) return;
+document.getElementById('fileName').innerText="Loaded: "+f.name;
+let reader=new FileReader();
+reader.onload=function(ev){
+try{
+let wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});
+let ws=wb.Sheets[wb.SheetNames[0]];
+let arr=XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true});
+let dbg="Sheet: "+wb.SheetNames.join(', ')+" | Total Rows: "+arr.length+"\n\n";
+for(let i=0;i<Math.min(arr.length,5);i++){ dbg+="Row "+(i+1)+": "+arr[i].join(' | ')+"\n\n"; }
+document.getElementById('debugBox').innerText=dbg;
+let headerRowIdx=-1, header=[];
+for(let i=0;i<Math.min(arr.length,10);i++){
+let row=arr[i].map(c=>String(c).toLowerCase());
+if(row.some(c=>c.includes('receipt'))||row.some(c=>c.includes('sell'))||row.some(c=>c.includes('transact'))||row.some(c=>c.includes('order'))||row.some(c=>c.includes('phone'))){headerRowIdx=i; header=row; break;}
+}
+if(headerRowIdx===-1){document.getElementById('debugBox').innerText=dbg+"\nHEADER NOT FOUND!"; return;}
+let idx={cust:-1,order:-1,type:-1,date:-1,time:-1,phone:-1};
+header.forEach((h,i)=>{
+if(h.includes('customer')) idx.cust=i;
+else if(h.includes('receipt') && !h.includes('pos')) idx.order=i;
+else if(h.includes('pos order')){ if(idx.order===-1) idx.order=i; }
+else if(h.includes('order')){ if(idx.order===-1) idx.order=i; }
+else if(h.includes('sales')||h==='type') idx.type=i;
+else if(h.includes('date')) idx.date=i;
+else if(h.includes('time')) idx.time=i;
+else if(h.includes('sell')||h.includes('phone')||h.includes('mobile')||h.includes('contact')) idx.phone=i;
+});
+data=[];
+for(let r=headerRowIdx+1;r<arr.length;r++){
+let row=arr[r];
+if(row.every(c=>c===''||c==null)) continue;
+let order=row[idx.order]||'';
+let phone=row[idx.phone]||'';
+if(!order && !phone) continue;
+data.push({cust: idx.cust>=0?row[idx.cust]:(data.length+1), order:String(order), type: idx.type>=0?String(row[idx.type]):'', date: fmtDate(idx.date>=0?row[idx.date]:''), time: fmtTime(idx.time>=0?row[idx.time]:''), phone:String(phone)});
+}
+document.getElementById('debugBox').innerText=dbg+"\nFound: "+data.length+" rows | Order col: "+idx.order+" Phone col: "+idx.phone+" | First order: "+(data[0]?data[0].order:'none');
+render();
+}catch(err){document.getElementById('debugBox').innerText='Error: '+err.message; alert('Error: '+err.message);}
+};
+reader.readAsArrayBuffer(f);
+}
+function render(){
+let q=(document.getElementById('search').value||'').toLowerCase();
+let tb=document.getElementById('tbody');
+let filtered=data.filter(r=>JSON.stringify(r).toLowerCase().includes(q));
+if(!filtered.length){tb.innerHTML='<tr><td colspan="8" class="empty">No sales data loaded yet. Upload an Excel file above to generate links.</td></tr>';return;}
+tb.innerHTML=filtered.map((r,i)=>{let link=makeLink(r); return <tr><td>${r.cust}</td><td>${r.order}</td><td>${r.type}</td><td>${r.date}</td><td>${r.time}</td><td>${r.phone}</td><td style="color:#0b5ed7;font-size:12px">${link}</td><td><button class="copy" onclick="navigator.clipboard.writeText('${link}');alert('Copied!')">Copy</button></td></tr>}).join('');
+}
+function copyAll(){
+if(!data.length) return alert('First upload Excel file');
+navigator.clipboard.writeText(data.map(r=>makeLink(r)).join('\n')); alert(data.length+' links copied!');
+}
+function exportExcel(){
+if(!data.length) return alert('First upload Excel file');
+let out=data.map(r=>({...r, surveyLink:makeLink(r)}));
+let ws=XLSX.utils.json_to_sheet(out);
+let wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Survey Links');
+XLSX.writeFile(wb,'KFC_Survey_Links.xlsx');
+}
+</script>
+</body>
+</html>
